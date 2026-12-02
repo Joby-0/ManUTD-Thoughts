@@ -25,7 +25,7 @@ public class AuthRepo
         {
             //Notice how I use the efc Command to call sp as I do not return any dataset, only output parameters
             //Notice also how I encrypt the password, no coms to database with open password
-           
+
 
             // Create parameters based on database provider
             DbParameter userNameParam, userPasswordParam, userIdParam, userNameOutParam, userRoleParam;
@@ -33,7 +33,7 @@ public class AuthRepo
 
             if (connection is MySqlConnection)
             {
-                 cmd1.CommandType = CommandType.StoredProcedure;
+                cmd1.CommandType = CommandType.StoredProcedure;
                 cmd1.CommandText = "gstusr_spLogin";
 
                 // MySQL parameters
@@ -42,6 +42,13 @@ public class AuthRepo
                 userIdParam = new MySqlParameter("UserId", MySqlDbType.Guid) { Direction = ParameterDirection.Output };
                 userNameOutParam = new MySqlParameter("UserName", MySqlDbType.VarChar, 100) { Direction = ParameterDirection.Output };
                 userRoleParam = new MySqlParameter("UserRole", MySqlDbType.VarChar, 100) { Direction = ParameterDirection.Output };
+
+                cmd1.Parameters.Add(userNameParam);
+                cmd1.Parameters.Add(userPasswordParam);
+                int _usrIdIdx = cmd1.Parameters.Add(userIdParam);
+                int _usrIdx = cmd1.Parameters.Add(userNameOutParam);
+                int _roleIdx = cmd1.Parameters.Add(userRoleParam);
+
             }
             // else if (connection is NpgsqlConnection)
             // {
@@ -58,10 +65,10 @@ public class AuthRepo
             else
             {
                 cmd1.CommandText = @"
-                SELECT UserId, UserName, UserRole
+                SELECT Id, UserName, UserRole
                 FROM Users
                 WHERE (UserName = @UserNameOrEmail OR Email = @UserNameOrEmail)
-                AND UserPassword = @UserPassword
+                AND PasswordHash = @UserPassword
                 LIMIT 1";
 
                 cmd1.CommandType = CommandType.Text;
@@ -87,25 +94,25 @@ public class AuthRepo
             //     userRoleParam = new SqlParameter("UserRole", SqlDbType.VarChar, 100) { Direction = ParameterDirection.Output };
             // }
 
-            cmd1.Parameters.Add(userNameParam);
-            cmd1.Parameters.Add(userPasswordParam);
-            int _usrIdIdx = cmd1.Parameters.Add(userIdParam);
-            int _usrIdx = cmd1.Parameters.Add(userNameOutParam);
-            int _roleIdx = cmd1.Parameters.Add(userRoleParam);
-
             if (connection.State != ConnectionState.Open)
                 await _dbContext.Database.OpenConnectionAsync();
-            await cmd1.ExecuteScalarAsync();
 
-            var info = new LoginResponse
+            cmd1.Parameters.Add(userNameParam);
+            cmd1.Parameters.Add(userPasswordParam);
+
+            await using var reader = await cmd1.ExecuteReaderAsync();
+
+            if (!await reader.ReadAsync())
             {
-                //Notice the soft cast conversion 'as' it will be null if cast cannot be made
-                UserId = cmd1.Parameters[_usrIdIdx].Value as int?,
-                UserName = cmd1.Parameters[_usrIdx].Value as string,
-                UserRole = cmd1.Parameters[_roleIdx].Value as string
-            };
+                return null; // No user found
+            }
 
-            return info;
+            return new LoginResponse
+            {
+                UserId = reader.GetInt32(reader.GetOrdinal("Id")),
+                UserName = reader.GetString(reader.GetOrdinal("UserName")),
+                UserRole = reader.GetString(reader.GetOrdinal("UserRole"))
+            };
         }
     }
 
@@ -116,7 +123,7 @@ public class AuthRepo
         {
             var connection = _dbContext.Database.GetDbConnection();
 
-            
+
 
             DbParameter userNameParam, emailParam, passwordParam;
             DbParameter firstNameParam, lastNameParam, userIdOutParam = null;
@@ -140,15 +147,15 @@ public class AuthRepo
                     Direction = ParameterDirection.Output
                 };
             }
-            else 
+            else
             {
                 cmd.CommandType = CommandType.Text;
 
                 cmd.CommandText = @"
                 INSERT INTO Users
-                    (UserName, Email, UserPassword, FirstName, LastName)
+                    (UserName, Email, PasswordHash, CanWrite, UserRole)
                 VALUES
-                    (@UserName, @Email, @Password, @FirstName, @LastName);
+                    (@UserName, @Email, @Password, 1, 1);
             ";
 
                 userNameParam = new SqliteParameter("@UserName", request.UserName);
