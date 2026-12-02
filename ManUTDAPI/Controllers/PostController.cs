@@ -3,6 +3,8 @@ namespace Controllers;
 using Microsoft.AspNetCore.Mvc;
 using Services;
 using Models.DTOs;
+using Microsoft.AspNetCore.Authorization;
+using System.Security.Claims;
 
 [ApiController]
 [Route("api/posts")]
@@ -30,8 +32,21 @@ public class PostController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "Admin, User")]
     public async Task<ActionResult<PostResponse>> Create([FromBody] PostRequest request)
     {
+        var requestUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (requestUserId is null || requestUserId != request.AuthorId.ToString())
+        {
+            return Forbid();
+        }
+        if (User.IsInRole("User") && request.AuthorId != int.Parse(requestUserId))
+        {
+            return Forbid();
+        }
+
+
         var post = await _postService.CreatePostAsync(request);
         if (!post.Success)
         {
@@ -63,4 +78,5 @@ public class PostController : ControllerBase
         var deleted = await _postService.DeletePostAsync(id);
         return deleted ? NoContent() : NotFound();
     }
+
 }
