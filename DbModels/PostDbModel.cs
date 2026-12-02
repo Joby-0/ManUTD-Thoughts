@@ -8,7 +8,11 @@ public class PostDbModel : Post
 {
 
     [NotMapped]
-    public override IUser Author { get => AuthorDbModel; set =>  new NotImplementedException(); } 
+    public override IUser Author
+    {
+        get => AuthorDbModel;
+        set => new NotImplementedException("Author property is read-only and cannot be set directly.");
+    }
 
     [JsonIgnore]
     public int AuthorId { get; set; }

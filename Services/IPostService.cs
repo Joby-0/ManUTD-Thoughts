@@ -5,8 +5,8 @@ namespace Services;
 public interface IPostService
 {
     Task<PostResponse> CreatePostAsync(PostRequest request);
-    Task<PostResponse> GetPostByIdAsync(Guid postId);
+    Task<PostResponse?> GetPostByIdAsync(int postId);
     Task<IEnumerable<PostResponse>> GetAllPostsAsync();
-    Task<PostResponse> UpdatePostAsync(Guid postId, PostRequest request);
-    Task<bool> DeletePostAsync(Guid postId);
+    Task<PostResponse?> UpdatePostAsync(int postId, PostRequest request);
+    Task<bool> DeletePostAsync(int postId);
 }
