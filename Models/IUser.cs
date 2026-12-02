@@ -9,5 +9,4 @@ public interface IUser
 
     bool CanWrite { get; set; }
 
-    IUser Author { get; set; }
 }

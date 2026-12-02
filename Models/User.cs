@@ -8,5 +8,4 @@ public class User : IUser
     public string Email { get; set; }
 
     public bool CanWrite { get; set; }
-    public IUser Author { get; set; }
 }
