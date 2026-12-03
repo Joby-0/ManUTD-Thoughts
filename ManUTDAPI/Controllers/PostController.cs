@@ -31,8 +31,8 @@ public class PostController : ControllerBase
         return post is null ? NotFound() : Ok(post);
     }
 
+    [Authorize]
     [HttpPost]
-    [Authorize(Roles = "Admin, User")]
     public async Task<ActionResult<PostResponse>> Create([FromBody] PostRequest request)
     {
         var requestUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -56,9 +56,19 @@ public class PostController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = post.Id }, post);
     }
 
+    [Authorize(Roles = "Admin, User")]
     [HttpPut("{id:int}")]
     public async Task<ActionResult<PostResponse>> Update(int id, [FromBody] PostRequest request)
     {
+        var requestUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (requestUserId is null || requestUserId != request.AuthorId.ToString())
+        {
+            return Forbid();
+        }
+        if (User.IsInRole("User") && request.AuthorId != int.Parse(requestUserId))
+        {
+            return Forbid();
+        }
         var post = await _postService.UpdatePostAsync(id, request);
         if (post is null)
         {
@@ -73,8 +83,15 @@ public class PostController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Admin, User")]
     public async Task<IActionResult> Delete(int id)
     {
+        var requestUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (requestUserId is null)
+        {
+            return Forbid();
+        }
+
         var deleted = await _postService.DeletePostAsync(id);
         return deleted ? NoContent() : NotFound();
     }

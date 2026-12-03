@@ -9,8 +9,9 @@ namespace Services;
 public class PostService : IPostService
 {
     private readonly PostRepo _repo;
-    public PostService(MainDbContext dbContext)
+    public PostService(MainDbContext dbContext, PostRepo repo)
     {
+        _repo = repo;
     }
 
     public async Task<PostResponse> CreatePostAsync(PostRequest request)
