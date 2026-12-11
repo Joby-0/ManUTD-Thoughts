@@ -44,6 +44,8 @@ builder.Services.AddOpenApi(options =>
     {
         document.Components ??= new OpenApiComponents();
 
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+
         document.Components.SecuritySchemes["Bearer"] =
             new OpenApiSecurityScheme
             {

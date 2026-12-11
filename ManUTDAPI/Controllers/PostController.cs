@@ -56,7 +56,7 @@ public class PostController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = post.Id }, post);
     }
 
-    [Authorize(Roles = "Admin, User")]
+    [Authorize]
     [HttpPut("{id:int}")]
     public async Task<ActionResult<PostResponse>> Update(int id, [FromBody] PostRequest request)
     {
@@ -82,8 +82,8 @@ public class PostController : ControllerBase
         return Ok(post);
     }
 
+    [Authorize]
     [HttpDelete("{id:int}")]
-    [Authorize(Roles = "Admin, User")]
     public async Task<IActionResult> Delete(int id)
     {
         var requestUserId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;

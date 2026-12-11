@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Cryptography.KeyDerivation;
 using Microsoft.Extensions.Options;
 using Newtonsoft.Json;
+ 
 
 using Configuration.Options;
 
@@ -26,20 +27,24 @@ public class Encryptions
 
     public string AesEncryptToBase64<T>(T sourceToEncrypt)
     {
-        string stringToEncrypt = JsonConvert.SerializeObject(sourceToEncrypt);
-        byte[] dataset = Encoding.Unicode.GetBytes(stringToEncrypt);
+        byte[] plaintext = Encoding.UTF8.GetBytes(
+            JsonConvert.SerializeObject(sourceToEncrypt));
 
-        using SymmetricAlgorithm algorithm = Aes.Create();
-        algorithm.Key = _aesOption.KeyHash;
-        algorithm.GenerateIV(); // fresh, random IV every call
+        byte[] nonce = RandomNumberGenerator.GetBytes(12);
+        byte[] tag = new byte[16];
+        byte[] ciphertext = new byte[plaintext.Length];
 
-        using ICryptoTransform encryptor = algorithm.CreateEncryptor();
-        byte[] encryptedBytes = encryptor.TransformFinalBlock(dataset, 0, dataset.Length);
+        using (var aes = new AesGcm(_aesOption.KeyHash, tag.Length))
+        {
+            aes.Encrypt(nonce, plaintext, ciphertext, tag);
+        }
 
-        // Prepend IV so decrypt can read it back
-        byte[] result = new byte[algorithm.IV.Length + encryptedBytes.Length];
-        Buffer.BlockCopy(algorithm.IV, 0, result, 0, algorithm.IV.Length);
-        Buffer.BlockCopy(encryptedBytes, 0, result, algorithm.IV.Length, encryptedBytes.Length);
+        // Format: Nonce + Tag + Ciphertext
+        byte[] result = new byte[nonce.Length + tag.Length + ciphertext.Length];
+
+        Buffer.BlockCopy(nonce, 0, result, 0, nonce.Length);
+        Buffer.BlockCopy(tag, 0, result, nonce.Length, tag.Length);
+        Buffer.BlockCopy(ciphertext, 0, result, nonce.Length + tag.Length, ciphertext.Length);
 
         return Convert.ToBase64String(result);
     }
@@ -48,17 +53,26 @@ public class Encryptions
     {
         byte[] fullBytes = Convert.FromBase64String(encryptedBase64);
 
-        using SymmetricAlgorithm algorithm = Aes.Create();
-        algorithm.Key = _aesOption.KeyHash;
+        const int nonceSize = 12;
+        const int tagSize = 16;
 
-        byte[] iv = fullBytes[..algorithm.IV.Length];
-        byte[] cipherBytes = fullBytes[algorithm.IV.Length..];
+        if (fullBytes.Length < nonceSize + tagSize)
+            throw new CryptographicException("Invalid encrypted data.");
 
-        using ICryptoTransform decryptor = algorithm.CreateDecryptor(algorithm.Key, iv);
-        byte[] decryptedBytes = decryptor.TransformFinalBlock(cipherBytes, 0, cipherBytes.Length);
+        byte[] nonce = fullBytes[..nonceSize];
+        byte[] tag = fullBytes[nonceSize..(nonceSize + tagSize)];
+        byte[] ciphertext = fullBytes[(nonceSize + tagSize)..];
 
-        string decryptedString = Encoding.Unicode.GetString(decryptedBytes);
-        return JsonConvert.DeserializeObject<T>(decryptedString);
+        byte[] plaintext = new byte[ciphertext.Length];
+
+        using (var aes = new AesGcm(_aesOption.KeyHash, tagSize))
+        {
+            aes.Decrypt(nonce, ciphertext, tag, plaintext);
+        }
+
+        string decryptedString = Encoding.UTF8.GetString(plaintext);
+
+        return JsonConvert.DeserializeObject<T>(decryptedString)!;
     }
 
     public byte[] Pbkdf2HashToBytes(int nrBytes, string password)
